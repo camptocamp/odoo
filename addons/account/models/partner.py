@@ -822,6 +822,15 @@ class ResPartner(models.Model):
                 moves.line_ids.with_context(bypass_lock_check=BYPASS_LOCK_CHECK).partner_id = partner.commercial_partner_id
                 moves.with_context(bypass_lock_check=BYPASS_LOCK_CHECK).commercial_partner_id = partner.commercial_partner_id
                 partner._message_log(body=_("The commercial partner has been updated for all related accounting entries."))
+
+        if 'lang' in vals:
+            Move = self.env['account.move']
+            draft_invoices = Move.sudo().search([
+                ('partner_id', 'in', self.ids),
+                ('state', '=', 'draft'),
+                ('move_type', 'in', Move.get_sale_types(include_receipts=True)),
+            ])
+            self.env.add_to_compute(Move._fields['narration'], draft_invoices)
         return res
 
     @api.model_create_multi
@@ -835,6 +844,10 @@ class ResPartner(models.Model):
                     vals['customer_rank'] = 1
                 elif is_supplier and 'supplier_rank' not in vals:
                     vals['supplier_rank'] = 1
+        for vals in vals_list:
+            if 'invoice_edi_format' in vals:
+                # The constraints on stored fields run before the inverse, so store the format they must see
+                vals['invoice_edi_format_store'] = vals['invoice_edi_format'] or 'none'
         return super().create(vals_list)
 
     @api.ondelete(at_uninstall=False)
